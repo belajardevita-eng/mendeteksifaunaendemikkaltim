@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KaltimFauna AI</title>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+  <!-- TensorFlow JS + Teachable Machine (UMD builds) -->
+-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+-  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest"></script>
++  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
++  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.4/dist/teachablemachine-image.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Poppins', sans-serif;
+      background: linear-gradient(to bottom, #1b4332, #081c15);
+      color: white;
+      text-align: center;
+    }
+    header { padding: 30px 20px; }
+    header h1 { font-size: 2.2em; margin-bottom: 10px; }
+    header p { opacity: 0.85; }
+    .container {
+      background: #ffffff;
+      color: #000;
+      border-radius: 20px;
+      padding: 25px;
+      max-width: 420px;
+      margin: 0 auto 40px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    button {
+      background: #2d6a4f;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 1em;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover { background: #40916c; }
+    #webcam-container canvas { border-radius: 15px; margin-top: 15px; }
+    #result { margin-top: 20px; font-size: 1.1em; }
+    footer { font-size: 0.85em; opacity: 0.7; padding-bottom: 20px; }
+    .label-item { text-align: left; font-size: 0.95em; margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🌿 KaltimFauna AI</h1>
+    <p>Deteksi Hewan Endemik Kalimantan Timur dengan Kecerdasan Buatan</p>
+  </header>
+
+  <div class="container">
+    <h3>📸 Deteksi via Kamera</h3>
+    <button id="start-btn">Aktifkan Kamera</button>
+    <div id="webcam-container"></div>
+    <div id="label-container"></div>
+    <div id="result">Hasil akan muncul di sini</div>
+  </div>
+
+  <footer>
+    © 2026 | Proyek AI Edukasi Fauna Kalimantan Timur
+  </footer>
+
+<script>
+  // Ganti URL jika pakai model lokal: "./my_model/"
+  const URL = "https://teachablemachine.withgoogle.com/models/1NN9o-LzL/";
+
+  let model, webcam, maxPredictions, running = false;
+  const btn = document.getElementById('start-btn');
+  const resultEl = document.getElementById('result');
+  const labelContainer = document.getElementById('label-container');
+
+  btn.addEventListener('click', async () => {
+    if (running) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+      resultEl.textContent = 'Akses kamera memerlukan HTTPS atau localhost. Jalankan server lokal.';
+      return;
+    }
+
+    running = true;
+    btn.disabled = true;
+    btn.textContent = 'Meminta izin...';
+
+    try {
+      // cek izin kamera dulu agar error terlihat jelas
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach(t => t.stop());
+
+      btn.textContent = 'Memuat model...';
+      const modelURL = URL + "model.json";
+      const metadataURL = URL + "metadata.json";
+      model = await tmImage.load(modelURL, metadataURL);
+      maxPredictions = model.getTotalClasses();
+
+      btn.textContent = 'Menyalakan kamera...';
+      webcam = new tmImage.Webcam(320, 320, true);
+      await webcam.setup();
+      await webcam.play();
+
+      const container = document.getElementById("webcam-container");
+      container.innerHTML = "";
+      container.appendChild(webcam.canvas);
+
+      // setup label container
+      labelContainer.innerHTML = "";
+      for (let i = 0; i < maxPredictions; i++) {
+        const div = document.createElement("div");
+        div.className = "label-item";
+        labelContainer.appendChild(div);
+      }
+
+      btn.textContent = 'Kamera Aktif';
+      window.requestAnimationFrame(loop);
+    } catch (err) {
+      console.error(err);
+      resultEl.textContent = 'Gagal akses kamera atau muat model — lihat console.';
+      btn.disabled = false;
+      btn.textContent = 'Aktifkan Kamera';
+      running = false;
+    }
+  });
+
+  async function loop() {
+    if (!webcam) return;
+    webcam.update();
+    await predict();
+    window.requestAnimationFrame(loop);
+  }
+
+  async function predict() {
+    if (!model) return;
+    const prediction = await model.predict(webcam.canvas);
+    if (!prediction || prediction.length === 0) return;
+
+    let top = { className: "Tidak diketahui", probability: 0 };
+    for (let i = 0; i < prediction.length; i++) {
+      const p = prediction[i];
+      labelContainer.childNodes[i].innerText = `${p.className}: ${(p.probability * 100).toFixed(1)}%`;
+      if (p.probability > top.probability) top = p;
+    }
+
+    resultEl.textContent = `Terpercaya: ${top.className} (${(top.probability * 100).toFixed(1)}%)`;
+  }
+</script>
+
+</body>
